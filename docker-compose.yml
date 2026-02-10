@@ -1,0 +1,15 @@
+version: '3.9'
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: guardianshield
+      POSTGRES_USER: gs_user
+      POSTGRES_PASSWORD: gs_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - gs_postgres:/var/lib/postgresql/data
+
+volumes:
+  gs_postgres: {}

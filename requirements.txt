@@ -1,0 +1,16 @@
+fastapi==0.110.0
+uvicorn[standard]==0.27.1
+pydantic==2.6.4
+pydantic-settings==2.2.1
+numpy==1.26.4
+pandas==2.2.2
+scikit-learn==1.4.2
+xgboost==2.0.3
+shap==0.45.1
+joblib==1.4.0
+python-dateutil==2.9.0.post0
+librosa==0.10.1
+soundfile==0.12.1
+# VoiceShield is optional but enable better results with faster-whisper
+faster-whisper==1.0.3
+imageio-ffmpeg==0.6.0
