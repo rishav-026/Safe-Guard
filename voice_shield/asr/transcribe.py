@@ -62,10 +62,22 @@ def _choose_template(audio_path: str, language_hint: Optional[str], name_hint: O
 def _load_whisper_model():
     from faster_whisper import WhisperModel
 
-    model_size = os.getenv("VOICE_ASR_MODEL", "small")
+    fast_mode = os.getenv("VOICE_ASR_FAST", "0") == "1"
+    model_size = os.getenv("VOICE_ASR_MODEL", "tiny" if fast_mode else "small")
     device = os.getenv("VOICE_ASR_DEVICE", "cpu")
     compute_type = os.getenv("VOICE_ASR_COMPUTE_TYPE", "int8")
-    return WhisperModel(model_size, device=device, compute_type=compute_type)
+    cpu_threads = int(os.getenv("VOICE_ASR_THREADS", "4"))
+    num_workers = int(os.getenv("VOICE_ASR_WORKERS", "1"))
+    try:
+        return WhisperModel(
+            model_size,
+            device=device,
+            compute_type=compute_type,
+            cpu_threads=cpu_threads,
+            num_workers=num_workers,
+        )
+    except TypeError:
+        return WhisperModel(model_size, device=device, compute_type=compute_type)
 
 
 def transcribe_audio(
@@ -89,9 +101,10 @@ def transcribe_audio(
     try:
         ensure_ffmpeg()
         model = _load_whisper_model()
-        beam_size = int(os.getenv("VOICE_ASR_BEAM_SIZE", "8"))
-        best_of = int(os.getenv("VOICE_ASR_BEST_OF", "5"))
-        vad_filter = os.getenv("VOICE_ASR_VAD_FILTER", "1") == "1"
+        fast_mode = os.getenv("VOICE_ASR_FAST", "0") == "1"
+        beam_size = int(os.getenv("VOICE_ASR_BEAM_SIZE", "1" if fast_mode else "8"))
+        best_of = int(os.getenv("VOICE_ASR_BEST_OF", "1" if fast_mode else "5"))
+        vad_filter = os.getenv("VOICE_ASR_VAD_FILTER", "0" if fast_mode else "1") == "1"
         initial_prompt = os.getenv(
             "VOICE_ASR_PROMPT",
             "This is a Hindi/English phone call about bank KYC, OTP, account block, and verification.",

@@ -14,6 +14,7 @@ interface AdminMetrics {
     decision: string
     risk_score: number
     location_region: string
+    behavior_risk_score?: number
   }[]
 }
 
@@ -107,21 +108,23 @@ const AnalystDashboard = () => {
       <section className="card table-card">
         <h3>Recent Transactions</h3>
         <div className="table">
-          <div className="table-row header">
+          <div className="table-row header txn-grid">
             <span>User</span>
             <span>Amount</span>
             <span>Region</span>
             <span>Decision</span>
             <span>Risk</span>
+            <span>Behavior</span>
             <span>Timestamp</span>
           </div>
           {metrics?.recent_transactions?.slice(0, 8).map((txn, idx) => (
-            <div className="table-row" key={`${txn.user_id}-${idx}`}>
+            <div className="table-row txn-grid" key={`${txn.user_id}-${idx}`}>
               <span>{txn.user_id}</span>
               <span>₹{txn.amount.toFixed(0)}</span>
               <span>{txn.location_region}</span>
               <span className={`pill ${txn.decision.toLowerCase()}`}>{txn.decision}</span>
               <span>{txn.risk_score.toFixed(1)}</span>
+              <span>{txn.behavior_risk_score !== undefined ? txn.behavior_risk_score.toFixed(0) : '—'}</span>
               <span>{new Date(txn.timestamp).toLocaleString()}</span>
             </div>
           ))}
@@ -131,7 +134,7 @@ const AnalystDashboard = () => {
       <section className="card table-card">
         <h3>Call Intelligence (VoiceShield)</h3>
         <div className="table">
-          <div className="table-row header">
+          <div className="table-row header call-grid">
             <span>Call ID</span>
             <span>Risk</span>
             <span>Deepfake</span>
@@ -140,7 +143,7 @@ const AnalystDashboard = () => {
             <span>Timestamp</span>
           </div>
           {calls.slice(0, 6).map(call => (
-            <div className="table-row" key={call.call_id}>
+            <div className="table-row call-grid" key={call.call_id}>
               <span>{call.call_id.slice(0, 8)}...</span>
               <span>{call.voice_risk_score.toFixed(0)}</span>
               <span>{call.deepfake_risk_score.toFixed(0)}</span>

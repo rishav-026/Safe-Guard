@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import uuid
@@ -24,13 +25,29 @@ class VoiceShieldService:
         name_hint: str | None = None,
         transcript_override: str | None = None,
     ) -> Dict:
-        result = self._run_worker(
-            audio_path,
-            language_hint=language_hint,
-            name_hint=name_hint,
-            transcript_override=transcript_override,
-            disable_asr=False,
-        )
+        prefer_inline = os.getenv("VOICE_ASR_PREFER_INLINE", "0") == "1"
+        result = None
+
+        if prefer_inline:
+            try:
+                inline_result: VoiceRiskResult = analyze_call(
+                    audio_path,
+                    language_hint=language_hint,
+                    name_hint=name_hint,
+                    transcript_override=transcript_override,
+                )
+                result = inline_result.__dict__
+            except Exception:
+                result = None
+
+        if result is None:
+            result = self._run_worker(
+                audio_path,
+                language_hint=language_hint,
+                name_hint=name_hint,
+                transcript_override=transcript_override,
+                disable_asr=False,
+            )
         if result is None:
             result = self._run_worker(
                 audio_path,
@@ -40,13 +57,13 @@ class VoiceShieldService:
                 disable_asr=True,
             )
         if result is None:
-            result: VoiceRiskResult = analyze_call(
+            fallback: VoiceRiskResult = analyze_call(
                 audio_path,
                 language_hint=language_hint,
                 name_hint=name_hint,
                 transcript_override=transcript_override,
             )
-            result = result.__dict__
+            result = fallback.__dict__
 
         call_id = str(uuid.uuid4())
         record = {
@@ -89,11 +106,12 @@ class VoiceShieldService:
             cmd += ["--disable-asr"]
 
         try:
+            timeout = int(os.getenv("VOICE_ASR_TIMEOUT", "240"))
             result = subprocess.run(
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=120,
+                timeout=timeout,
                 check=True,
             )
             return json.loads(result.stdout.strip())

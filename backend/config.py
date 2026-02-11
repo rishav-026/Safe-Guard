@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     risk_threshold_caution: float = 70.0
     risk_weight_xgb: float = 0.75
     risk_weight_anomaly: float = 0.25
+    risk_weight_behavior: float = 0.2
 
     database_url: Optional[str] = None
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:3000"]

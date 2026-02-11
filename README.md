@@ -19,6 +19,11 @@ Guardian-Shield/
     main.py
     models.py
     config.py
+    behavior/
+      feature_engineering.py
+      risk_model.py
+      router.py
+      service.py
     services/
       risk_service.py
   db/
@@ -38,6 +43,10 @@ Guardian-Shield/
     models/
     service/
     README.md
+  mcp-biometrics-server/
+    src/
+    package.json
+    tsconfig.json
   docker-compose.yml
   requirements.txt
   README.md
@@ -77,6 +86,21 @@ Guardian-Shield/
 3. Link a call to a transaction by sending `recent_call_id` in `/score-transaction`.
 4. View call analytics in the Analyst Dashboard (Call Intelligence panel).
 
+## Behavioral biometrics (BioCatch-style)
+1. The frontend emits anonymized behavioral signals (keystroke timing, mouse movement, scroll/focus changes).
+2. Events are sent to `POST /behavior/session-events` and aggregated into a behavioral risk score.
+3. Score a session directly with:
+   - `POST /behavior/score-session` (JSON body with `session_id`) or
+   - `POST /behavior/score-session?session_id=...`
+4. Provide `session_id` in `/score-transaction` to integrate behavioral risk into final scoring.
+
+## MCP server (Copilot tool bridge)
+1. `cd mcp-biometrics-server`
+2. `npm install`
+3. `npm run dev`
+4. Configure Copilot MCP with `mcp.json` (example in repo root).
+5. Example tool call: `guardian-behavior-mcp.get_behavior_risk` with a `session_id`.
+
 ## Demo scenarios
 Use the built-in scenario buttons in the UI to trigger:
 1. Normal daytime transaction (SAFE).
@@ -85,6 +109,7 @@ Use the built-in scenario buttons in the UI to trigger:
 
 Or run the CLI demo:
 1. `python scripts/demo_scenarios.py`
+2. `python scripts/demo_behavioral_session.py` (behavioral biometrics demo)
 
 ## Database schema
 1. Start Postgres with `docker compose up -d`.
@@ -97,6 +122,7 @@ Environment variables (optional):
 - `RISK_THRESHOLD_CAUTION` default `70`
 - `RISK_WEIGHT_XGB` default `0.75`
 - `RISK_WEIGHT_ANOMALY` default `0.25`
+- `RISK_WEIGHT_BEHAVIOR` default `0.2` (additive boost from behavioral biometrics)
 - `GS_DATA_DIR` default `data/processed`
 
 ## New MVP features

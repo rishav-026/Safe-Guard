@@ -1,0 +1,8 @@
+﻿{
+  "servers": {
+    "guardian-behavior-mcp": {
+      "url": "http://localhost:3010",
+      "credentials": {}
+    }
+  }
+}

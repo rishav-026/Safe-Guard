@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field, ConfigDict
 
@@ -21,6 +21,7 @@ class ScoreTransactionRequest(BaseModel):
     recent_call_duration_sec: int = 0
     sms_keyword_flag: str = "none"
     call_in_progress: bool = False
+    session_id: Optional[str] = None
     recent_call_id: Optional[str] = None
     voice_risk_score: Optional[float] = None
     is_scam_call: Optional[bool] = None
@@ -62,6 +63,8 @@ class ScoreTransactionResponse(BaseModel):
     is_scam_call: Optional[bool] = None
     deepfake_risk_score: Optional[float] = None
     call_id: Optional[str] = None
+    behavior_risk_score: Optional[float] = None
+    behavior_feature_contributions: Optional[Dict[str, float]] = None
 
 
 class StepUpRequest(BaseModel):

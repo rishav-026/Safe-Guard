@@ -12,6 +12,7 @@ import pandas as pd
 from dateutil import parser as dt_parser
 
 from backend.config import settings
+from backend.behavior.service import behavior_service
 from backend.services.voice_service import voice_service
 from ml import risk_engine
 
@@ -64,6 +65,11 @@ class RiskService:
             payload["phone_activity_recent"] = True
             if payload.get("phone_activity_type") == "none":
                 payload["phone_activity_type"] = "unknown_call"
+        session_id = payload.get("session_id")
+        if session_id:
+            behavior = behavior_service.score_session(session_id, payload.get("user_id"))
+            payload["behavior_risk_score"] = behavior.get("behavior_risk_score", 0.0)
+            payload["behavior_feature_contributions"] = behavior.get("feature_contributions", {})
         # Attach VoiceShield signals from recent call
         recent_call_id = payload.get("recent_call_id")
         if recent_call_id:
@@ -119,11 +125,13 @@ class RiskService:
             "amount": payload["amount"],
             "timestamp": payload["timestamp"].isoformat(),
             "location_region": payload["location_region"],
+            "session_id": payload.get("session_id"),
             "decision": result["decision"],
             "risk_score": round(result["risk_score"], 2),
             "recommended_action": result["recommended_action"],
             "refund_grace_seconds": refund_grace_seconds,
             "voice_risk_score": result.get("voice_risk_score"),
+            "behavior_risk_score": result.get("behavior_risk_score"),
             "call_id": payload.get("call_id"),
             "label": payload.get("label"),
         }

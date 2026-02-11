@@ -24,6 +24,7 @@ from typing import Optional
 
 from backend.services.risk_service import RiskService
 from backend.services.voice_service import voice_service
+from backend.behavior.router import router as behavior_router
 
 app = FastAPI(title="GuardianShield API", version="0.1.0")
 
@@ -35,6 +36,8 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
+app.include_router(behavior_router)
+
 risk_service: Optional[RiskService] = None
 
 
@@ -45,6 +48,7 @@ def startup_event() -> None:
     os.environ.setdefault("RISK_THRESHOLD_CAUTION", str(settings.risk_threshold_caution))
     os.environ.setdefault("RISK_WEIGHT_XGB", str(settings.risk_weight_xgb))
     os.environ.setdefault("RISK_WEIGHT_ANOMALY", str(settings.risk_weight_anomaly))
+    os.environ.setdefault("RISK_WEIGHT_BEHAVIOR", str(settings.risk_weight_behavior))
     risk_service = RiskService()
 
 
@@ -69,6 +73,8 @@ def score_transaction(payload: ScoreTransactionRequest) -> ScoreTransactionRespo
         is_scam_call=result.get("is_scam_call"),
         deepfake_risk_score=result.get("deepfake_risk_score"),
         call_id=result.get("call_id"),
+        behavior_risk_score=result.get("behavior_risk_score"),
+        behavior_feature_contributions=result.get("behavior_feature_contributions"),
         model_metadata=result["model_metadata"],
     )
 

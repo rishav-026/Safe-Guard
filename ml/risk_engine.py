@@ -33,6 +33,7 @@ class ModelBundle:
 
 
 DEFAULT_WEIGHTS = {"xgboost": 0.75, "anomaly": 0.25}
+DEFAULT_BEHAVIOR_WEIGHT = 0.2
 DEFAULT_THRESHOLDS = {"safe": 30.0, "caution": 70.0}
 
 
@@ -109,6 +110,7 @@ def _build_feature_frame(txn: Dict, baseline: Dict, spec: Dict) -> Tuple[pd.Data
     voice_risk_score = float(txn.get("voice_risk_score") or 0)
     deepfake_risk_score = float(txn.get("deepfake_risk_score") or 0)
     is_scam_call = int(txn.get("is_scam_call") or 0)
+    behavior_risk_score = float(txn.get("behavior_risk_score") or 0)
 
     row = {
         "amount": amount,
@@ -131,6 +133,7 @@ def _build_feature_frame(txn: Dict, baseline: Dict, spec: Dict) -> Tuple[pd.Data
         "voice_risk_score": voice_risk_score,
         "deepfake_risk_score": deepfake_risk_score,
         "is_scam_call": is_scam_call,
+        "behavior_risk_score": behavior_risk_score,
     }
 
     df = pd.DataFrame([row])
@@ -245,6 +248,25 @@ def _apply_rules(prepared: Dict, txn: Dict) -> Tuple[float, List[Dict]]:
         )
         boost += 8
 
+    if prepared.get("behavior_risk_score", 0) >= 80:
+        rule_hits.append(
+            {
+                "rule_id": "behavior_high_risk",
+                "description": "Behavioral biometrics indicate high-risk session patterns.",
+                "boost": 12,
+            }
+        )
+        boost += 12
+    elif prepared.get("behavior_risk_score", 0) >= 60:
+        rule_hits.append(
+            {
+                "rule_id": "behavior_medium_risk",
+                "description": "Behavioral biometrics show unusual session behavior.",
+                "boost": 6,
+            }
+        )
+        boost += 6
+
     return boost, rule_hits
 
 
@@ -282,6 +304,11 @@ def score_transaction(txn: Dict, baseline: Dict) -> Dict:
     calibrated = _calibrate_risk(raw_score, bundle.score_calibration)
     risk_score = 100.0 * calibrated
 
+    behavior_score = float(txn.get("behavior_risk_score") or 0.0)
+    if txn.get("behavior_risk_score") is not None:
+        behavior_weight = float(os.getenv("RISK_WEIGHT_BEHAVIOR", DEFAULT_BEHAVIOR_WEIGHT))
+        risk_score += behavior_weight * behavior_score
+
     rule_boost, rule_hits = _apply_rules(prepared, txn)
     risk_score = float(np.clip(risk_score + rule_boost, 0.0, 100.0))
 
@@ -302,6 +329,35 @@ def score_transaction(txn: Dict, baseline: Dict) -> Dict:
         baseline,
         {**txn, "timestamp": _parse_timestamp(txn["timestamp"])},
     )
+
+    behavior_score = float(txn.get("behavior_risk_score") or 0.0)
+    if behavior_score >= 70:
+        behavior_note = "Your typing and navigation patterns look unusual for this payment."
+        if behavior_note not in explanations.user_explanation:
+            explanations.user_explanation = f"{explanations.user_explanation} {behavior_note}"
+        explanations.analyst_explanations.append(
+            {
+                "feature": "behavior_risk_score",
+                "contribution": behavior_score / 100.0,
+                "impact": "high_positive" if behavior_score >= 85 else "medium_positive",
+            }
+        )
+
+    behavior_contribs = txn.get("behavior_feature_contributions") or {}
+    if behavior_contribs:
+        top_features = sorted(
+            behavior_contribs.items(),
+            key=lambda item: abs(item[1]),
+            reverse=True,
+        )[:2]
+        for feature, contribution in top_features:
+            explanations.analyst_explanations.append(
+                {
+                    "feature": f"behavior_{feature}",
+                    "contribution": float(contribution),
+                    "impact": "high_positive" if contribution >= 12 else "medium_positive",
+                }
+            )
 
     if decision == "SAFE":
         recommended_action = "ALLOW"
@@ -326,6 +382,8 @@ def score_transaction(txn: Dict, baseline: Dict) -> Dict:
         "voice_risk_score": prepared.get("voice_risk_score", 0.0),
         "is_scam_call": bool(prepared.get("is_scam_call", 0)),
         "deepfake_risk_score": prepared.get("deepfake_risk_score", 0.0),
+        "behavior_risk_score": float(txn.get("behavior_risk_score") or 0.0),
+        "behavior_feature_contributions": txn.get("behavior_feature_contributions"),
         "model_metadata": {
             "xgboost_version": "v1",
             "isolation_forest_version": "v1",

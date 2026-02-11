@@ -18,6 +18,9 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/.vite/
+mcp-biometrics-server/node_modules/
+mcp-biometrics-server/dist/
+mcp-biometrics-server/.env
 
 # Data & Artifacts
 /data/raw/

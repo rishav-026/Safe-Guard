@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import RiskGauge from '../components/RiskGauge'
 import ExplanationChips from '../components/ExplanationChips'
 import { api } from '../api/client'
+import { BehaviorSDK } from '../behavior/sdk'
 
 interface ScoreResponse {
   transaction_id: string
@@ -19,7 +20,12 @@ interface ScoreResponse {
   is_scam_call?: boolean | null
   deepfake_risk_score?: number | null
   call_id?: string | null
+  behavior_risk_score?: number | null
+  behavior_feature_contributions?: Record<string, number> | null
 }
+
+const createSessionId = () =>
+  (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `sess-${Date.now()}`)
 
 const initialForm = {
   user_id: 'u00042',
@@ -29,12 +35,15 @@ const initialForm = {
   timestamp: new Date().toISOString(),
   device_id: 'dev_u00042_0',
   location_region: 'BLR',
+  recipient_upi: 'priya@upi',
+  note: 'Dinner split',
   phone_activity_recent: false,
   phone_activity_type: 'none',
   screen_sharing_detected: false,
   recent_call_duration_sec: 0,
   sms_keyword_flag: 'none',
   call_in_progress: false,
+  session_id: createSessionId(),
   recent_call_id: undefined as string | undefined,
   voice_risk_score: undefined as number | undefined,
   is_scam_call: undefined as boolean | undefined,
@@ -50,6 +59,8 @@ const scenarios = {
     timestamp: '2025-11-20T11:15:00Z',
     device_id: 'dev_u00042_0',
     location_region: 'BLR',
+    recipient_upi: 'priya@upi',
+    note: 'Lunch split',
     phone_activity_recent: false,
     phone_activity_type: 'none',
     screen_sharing_detected: false,
@@ -68,6 +79,8 @@ const scenarios = {
     timestamp: '2025-11-20T02:47:00Z',
     device_id: 'dev_u00042_2',
     location_region: 'DEL',
+    recipient_upi: 'fraudster@upi',
+    note: 'Urgent verification',
     phone_activity_recent: true,
     phone_activity_type: 'kyc_call',
     screen_sharing_detected: true,
@@ -86,6 +99,8 @@ const scenarios = {
     timestamp: '2025-11-20T18:20:00Z',
     device_id: 'dev_u00042_0',
     location_region: 'BLR',
+    recipient_upi: 'shop@upi',
+    note: 'Grocery',
     phone_activity_recent: false,
     phone_activity_type: 'none',
     screen_sharing_detected: false,
@@ -117,14 +132,42 @@ const UserTransactionPage = () => {
   const formRef = useRef(form)
   const wsRef = useRef<WebSocket | null>(null)
   const callDurationRef = useRef(0)
+  const behaviorRef = useRef<BehaviorSDK | null>(null)
 
   const updateField = (field: string, value: string | number | boolean) => {
     setForm(prev => ({ ...prev, [field]: value }))
   }
 
+  const handleKeyDown = (field: string) => (event: React.KeyboardEvent<HTMLInputElement>) => {
+    behaviorRef.current?.handleKeyDown(field, event.key)
+  }
+
+  const handleKeyUp = (field: string) => (event: React.KeyboardEvent<HTMLInputElement>) => {
+    behaviorRef.current?.handleKeyUp(field, event.key)
+  }
+
+  const trackEdit = (field: string) => {
+    behaviorRef.current?.trackFieldEdit(field)
+  }
+
   useEffect(() => {
     formRef.current = form
   }, [form])
+
+  useEffect(() => {
+    if (!form.session_id) return
+    if (behaviorRef.current) {
+      behaviorRef.current.stop()
+    }
+    const sdk = new BehaviorSDK(form.session_id, form.user_id)
+    sdk.start()
+    behaviorRef.current = sdk
+    return () => sdk.stop()
+  }, [form.session_id])
+
+  useEffect(() => {
+    behaviorRef.current?.setUserId(form.user_id)
+  }, [form.user_id])
 
   useEffect(() => {
     if (!result) return
@@ -207,6 +250,8 @@ const UserTransactionPage = () => {
     setError('')
     setCancelMessage('')
     try {
+      behaviorRef.current?.markSubmit()
+      await behaviorRef.current?.flushNow()
       const response = await api.post<ScoreResponse>('/score-transaction', form)
       setResult(response.data)
     } catch (err) {
@@ -267,15 +312,26 @@ const UserTransactionPage = () => {
     }
   }
 
+  const behaviorSignals = result?.behavior_feature_contributions
+    ? Object.entries(result.behavior_feature_contributions)
+        .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+        .slice(0, 2)
+    : []
+
+  const applyScenario = (scenario: typeof scenarios.safe) => {
+    const sessionId = createSessionId()
+    setForm({ ...scenario, session_id: sessionId })
+  }
+
   return (
     <div className="page-grid">
       <section className="card">
         <h2>Simulate Transaction</h2>
         <p className="muted">GuardianShield evaluates risk before the transaction is executed.</p>
         <div className="scenario-buttons">
-          <button type="button" onClick={() => setForm(scenarios.safe)}>Normal SAFE</button>
-          <button type="button" onClick={() => setForm(scenarios.kyc)}>KYC Scam BLOCK</button>
-          <button type="button" onClick={() => setForm(scenarios.caution)}>Borderline CAUTION</button>
+          <button type="button" onClick={() => applyScenario(scenarios.safe)}>Normal SAFE</button>
+          <button type="button" onClick={() => applyScenario(scenarios.kyc)}>KYC Scam BLOCK</button>
+          <button type="button" onClick={() => applyScenario(scenarios.caution)}>Borderline CAUTION</button>
         </div>
         <div className="live-row">
           <label className="toggle">
@@ -316,14 +372,53 @@ const UserTransactionPage = () => {
         <form onSubmit={submit} className="form-grid">
           <label>
             User ID
-            <input value={form.user_id} onChange={e => updateField('user_id', e.target.value)} />
+            <input
+              value={form.user_id}
+              onChange={e => updateField('user_id', e.target.value)}
+              onKeyDown={handleKeyDown('user_id')}
+              onKeyUp={handleKeyUp('user_id')}
+              onBlur={() => trackEdit('user_id')}
+            />
+          </label>
+          <label>
+            Session ID
+            <input value={form.session_id || ''} readOnly />
           </label>
           <label>
             Amount
             <input
               type="number"
               value={form.amount}
-              onChange={e => updateField('amount', Number(e.target.value))}
+              onChange={e => {
+                updateField('amount', Number(e.target.value))
+                trackEdit('amount')
+              }}
+              onKeyDown={handleKeyDown('amount')}
+              onKeyUp={handleKeyUp('amount')}
+            />
+          </label>
+          <label>
+            Recipient UPI
+            <input
+              value={form.recipient_upi}
+              onChange={e => {
+                updateField('recipient_upi', e.target.value)
+                trackEdit('recipient_upi')
+              }}
+              onKeyDown={handleKeyDown('recipient_upi')}
+              onKeyUp={handleKeyUp('recipient_upi')}
+            />
+          </label>
+          <label>
+            Note
+            <input
+              value={form.note}
+              onChange={e => {
+                updateField('note', e.target.value)
+                trackEdit('note')
+              }}
+              onKeyDown={handleKeyDown('note')}
+              onKeyUp={handleKeyUp('note')}
             />
           </label>
           <label>
@@ -349,7 +444,15 @@ const UserTransactionPage = () => {
           </label>
           <label>
             Device ID
-            <input value={form.device_id} onChange={e => updateField('device_id', e.target.value)} />
+            <input
+              value={form.device_id}
+              onChange={e => {
+                updateField('device_id', e.target.value)
+                trackEdit('device_id')
+              }}
+              onKeyDown={handleKeyDown('device_id')}
+              onKeyUp={handleKeyUp('device_id')}
+            />
           </label>
           <label>
             Location Region
@@ -437,6 +540,11 @@ const UserTransactionPage = () => {
         <p className="muted">Decision returned in under 200ms with contextual reasoning.</p>
         {result ? (
           <>
+            {(result.behavior_risk_score || 0) >= 70 && (
+              <div className="behavior-banner">
+                Behavioral biometrics warning: unusual typing or navigation patterns detected.
+              </div>
+            )}
             {(result.voice_risk_score || 0) >= 70 && (
               <div className="voice-banner">
                 VoiceShield warning: High-risk call detected before this transaction.
@@ -459,6 +567,16 @@ const UserTransactionPage = () => {
                 <span>Voice Risk: {Math.round(result.voice_risk_score || 0)}</span>
                 <span>Deepfake Risk: {Math.round(result.deepfake_risk_score || 0)}</span>
                 <span>{result.is_scam_call ? 'Scam Call: Yes' : 'Scam Call: No'}</span>
+              </div>
+            )}
+            {result.behavior_risk_score !== undefined && (
+              <div className="behavior-metrics">
+                <span>Behavior Risk: {Math.round(result.behavior_risk_score || 0)}</span>
+                {behaviorSignals.map(([feature, value]) => (
+                  <span key={feature}>
+                    {feature.replace(/_/g, ' ')} {Math.round(value)} pts
+                  </span>
+                ))}
               </div>
             )}
             {result.interrupt_message && <p className="interrupt-text">{result.interrupt_message}</p>}
